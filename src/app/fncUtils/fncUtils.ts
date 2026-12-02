@@ -132,6 +132,18 @@ export class FncUtils {
           maximumFractionDigits: 2
         }).format(price);
       }
+
+      static normalizeItalianPostalCode(value: unknown, state: unknown, province: unknown): string {
+        const postalCode = String(value ?? '').trim().replace(/\s+/g, '');
+        const normalizedState = String(state ?? '').trim().toUpperCase();
+        const normalizedProvince = String(province ?? '').trim();
+        const isItalian = ['IT', 'ITALIA', 'ITALY', 'REPUBBLICA ITALIANA'].includes(normalizedState)
+          || (!normalizedState && /^[a-z]{2}$/i.test(normalizedProvince));
+        if (!isItalian) return postalCode;
+
+        const match = postalCode.match(/^(\d{1,5})(?:[\.,]0+)?$/);
+        return match ? match[1].padStart(5, '0') : postalCode;
+      }
       
 
     static mapCsvToRecipient(row: any): Recipients {
@@ -153,7 +165,7 @@ export class FncUtils {
           complementName: lowerCaseRow['completamentonominativo'] || null,
           address: lowerCaseRow['indirizzo'] || '',
           complementAddress: lowerCaseRow['complementoindirizzo'] || null,
-          zipCode: lowerCaseRow['cap'] || '',
+          zipCode: this.normalizeItalianPostalCode(lowerCaseRow['cap'], lowerCaseRow['stato'], lowerCaseRow['provincia']),
           city: lowerCaseRow['citta'] || '',
           province: lowerCaseRow['provincia'] || '',
           state: lowerCaseRow['stato'] || '',
