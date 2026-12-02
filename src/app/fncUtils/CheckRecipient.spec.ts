@@ -1,12 +1,20 @@
 import { Recipients } from '../classes/Recipients';
 import { CheckRecipient } from './CheckRecipient';
-import { ComuniXLS } from './fncUtils';
+import { ComuniXLS, GenericPostalCodeExclusion } from './fncUtils';
 
 describe('CheckRecipient - congruenza CAP/comune/provincia', () => {
   const comuni: ComuniXLS[] = [
     { cap: '00100', comune: 'Roma', sigla: 'RM' },
     { cap: '20100', comune: 'Milano', sigla: 'MI' },
-    { cap: '47121', comune: 'Forlì', sigla: 'FC' }
+    { cap: '47121', comune: 'Forlì', sigla: 'FC' },
+    { cap: '40100', comune: 'Bologna', sigla: 'BO' },
+    { cap: '40121', comune: 'Bologna', sigla: 'BO' },
+    { cap: '40122', comune: 'Bologna', sigla: 'BO' }
+  ];
+  const exclusions: GenericPostalCodeExclusion[] = [
+    { zipCode: '40100', municipality: 'Bologna', province: 'BO' },
+    { zipCode: '47100', municipality: 'Forlì', province: 'FC' },
+    { zipCode: '47500', municipality: 'Cesena', province: 'FC' }
   ];
 
   function createRecipient(overrides: Partial<Recipients> = {}): Recipients {
@@ -48,6 +56,27 @@ describe('CheckRecipient - congruenza CAP/comune/provincia', () => {
       zipCode: '47121',
       city: '  FORLI  ',
       province: 'fc'
+    }), comuni, false);
+
+    expect(result.valido).toBeTrue();
+  });
+
+  it('rifiuta il CAP generico 40100 di Bologna', () => {
+    const result = CheckRecipient(createRecipient({
+      zipCode: '40100',
+      city: 'Bologna',
+      province: 'BO'
+    }), comuni, false, exclusions);
+
+    expect(result.valido).toBeFalse();
+    expect(result.errore).toContain('codice postale generico');
+  });
+
+  it('accetta un CAP specifico di Bologna', () => {
+    const result = CheckRecipient(createRecipient({
+      zipCode: '40121',
+      city: 'Bologna',
+      province: 'BO'
     }), comuni, false);
 
     expect(result.valido).toBeTrue();
@@ -102,6 +131,12 @@ describe('CheckRecipient - congruenza CAP/comune/provincia', () => {
     expect(result.valido).toBeTrue();
   });
 
+  it('ammette lettere latine non italiane nel nominativo', () => {
+    const result = CheckRecipient(createRecipient({ businessName: 'Hansjörg Tschurtschenthaler' }), comuni, false);
+
+    expect(result.valido).toBeTrue();
+  });
+
   it('rifiuta caratteri speciali nell\'indirizzo', () => {
     const result = CheckRecipient(createRecipient({ address: 'Via Roma <1>' }), comuni, false);
 
@@ -133,10 +168,9 @@ describe('CheckRecipient - congruenza CAP/comune/provincia', () => {
     expect(resultWithAcircumflex.valido).toBeFalse();
   });
 
-  it('ammette nei campi postali solo lettere italiane', () => {
+  it('ammette le lettere europee correttamente codificate', () => {
     const result = CheckRecipient(createRecipient({ businessName: 'Müller' }), comuni, false);
 
-    expect(result.valido).toBeFalse();
-    expect(result.errore).toContain('caratteri speciali non ammessi');
+    expect(result.valido).toBeTrue();
   });
 });

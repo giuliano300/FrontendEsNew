@@ -5,7 +5,7 @@ import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } 
 import { NgbActiveModal, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { alertAddress, alertBollCap, alertBollIndirizzo, alertBollLocalita, alertBollNominativo, alertComplAddress, alertComplName, alertName, alertProvince, alertState } from '../../enviroments/enviroments';
-import { filter, map, Observable, of, startWith } from 'rxjs';
+import { filter, forkJoin, map, Observable, of, startWith } from 'rxjs';
 import { Comune } from '../../interfaces/Comune';
 import { GlobalServicesService } from '../../services/global-services.service';
 import { Recipients } from '../../classes/Recipients';
@@ -278,9 +278,12 @@ export class EditRecipientComponent {
 
           // Ricalcola validazione e messaggi di errore se necessario
           this.outPutData.recipient!.encodingError = undefined;
-          FncUtils.getComuniList(this.http).subscribe({
+          forkJoin({
+            comuni: FncUtils.getComuniList(this.http),
+            exclusions: FncUtils.getGenericPostalCodeExclusions(this.http)
+          }).subscribe({
             next: data => {
-              const check =  CheckRecipient(this.outPutData.recipient!, data, true);
+              const check = CheckRecipient(this.outPutData.recipient!, data.comuni, true, data.exclusions);
 
               if(!check.valido)
               {

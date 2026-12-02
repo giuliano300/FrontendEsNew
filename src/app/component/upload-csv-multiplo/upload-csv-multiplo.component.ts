@@ -31,6 +31,7 @@ import { TourPage } from '../../interfaces/EnumTypes';
 import { TourSeen } from '../../interfaces/TourSeen';
 import { ComuniItaliani } from '../../interfaces/ComuniItaliani';
 import { UtilityService } from '../../services/utility.service';
+import { forkJoin } from 'rxjs';
 
 
 @Component({
@@ -221,7 +222,7 @@ form: FormGroup;
             this.nominativiCaricati = 0;
             this.nominativiValidi = 0;
             this.nominativiInErrore = 0;         
-            const text = reader.result as string;
+            const text = FncUtils.decodeCsvFile(reader.result as ArrayBuffer);
 
             const parsedRows = this.parseCsv(text);
             
@@ -246,10 +247,13 @@ form: FormGroup;
             }
 
             this.checkRecipient = [];
-            FncUtils.getComuniList(this.http).subscribe({
+            forkJoin({
+              comuni: FncUtils.getComuniList(this.http),
+              exclusions: FncUtils.getGenericPostalCodeExclusions(this.http)
+            }).subscribe({
               next: data => {
               for(var i = 0; i < this.recipients.length; i++){
-                  const result = CheckRecipient( this.recipients[i], data, false);
+                  const result = CheckRecipient(this.recipients[i], data.comuni, false, data.exclusions);
                   this.checkRecipient.push(result);
                 };
 
@@ -262,10 +266,12 @@ form: FormGroup;
               },
               error: err => {
                 console.error(err);
+                this.errorMessage = 'Impossibile caricare l’elenco aggiornato dei CAP generici esclusi.';
+                this.checking = false;
               }
             });
           };
-          reader.readAsText(file);
+          reader.readAsArrayBuffer(file);
 
           reader.onerror = () => {
             this.errorMessage = 'Errore durante la lettura del file.';

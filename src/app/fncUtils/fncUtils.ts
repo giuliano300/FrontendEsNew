@@ -4,6 +4,7 @@ import { Recipients } from "../classes/Recipients";
 import { Bulletins } from "../classes/Bulletins";
 import { UtilityService } from "../services/utility.service";
 import { ComuniItaliani } from "../interfaces/ComuniItaliani";
+import { API_URL } from "../config/app-constants";
 
 export interface ComuniCap {
   cap: string;
@@ -17,11 +18,28 @@ export interface ComuniXLS {
   sigla: string;
 }
 
+export interface GenericPostalCodeExclusion {
+  zipCode: string;
+  municipality: string;
+  province: string;
+}
+
 export class FncUtils {
 
    constructor(private http: HttpClient) {}
 
     private static readonly dbOffsetHours = 0;
+
+    static decodeCsvFile(buffer: ArrayBuffer): string {
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      } catch {
+        // Molti CSV esportati da Excel in ambiente Windows sono CP1252.
+        // Decodificarli direttamente come UTF-8 trasformava, per esempio,
+        // Hansjörg in Hansj�rg prima ancora della validazione.
+        return new TextDecoder('windows-1252').decode(buffer);
+      }
+    }
 
     static AddDbOffset(date: Date): Date {
       const adjusted = new Date(date);
@@ -112,6 +130,10 @@ export class FncUtils {
             sigla: c.sigla_provincia
           })))
         );
+      }
+
+      static getGenericPostalCodeExclusions(http: HttpClient): Observable<GenericPostalCodeExclusion[]> {
+        return http.get<GenericPostalCodeExclusion[]>(`${API_URL}GenericPostalCodeExclusions`);
       }
 
       static base64ToUint8Array(base64: string): Uint8Array {

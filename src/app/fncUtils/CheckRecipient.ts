@@ -1,6 +1,6 @@
 
 import { Recipients } from "../classes/Recipients";
-import { ComuniXLS } from "./fncUtils";
+import { ComuniXLS, GenericPostalCodeExclusion } from "./fncUtils";
 
 export class checkRecipient {
   recipient: Recipients | null = null;
@@ -17,9 +17,9 @@ export interface Crt {
 
 // Accetta l'apostrofo semplice e le varianti tipografiche che possono arrivare
 // da tastiere mobili, copia/incolla o file CSV.
-export const POSTAL_TEXT_PATTERN = /^[A-Za-zÀÈÉÌÒÙàèéìòù0-9 .,'‘’ʼ´`°\/-]*$/;
+export const POSTAL_TEXT_PATTERN = /^[\p{L}0-9 .,'‘’ʼ´`°\/-]*$/u;
 // Il simbolo & è ammesso nei nominativi (es. "Rossi & Bianchi"), non negli altri campi postali.
-export const POSTAL_NAME_PATTERN = /^[A-Za-zÀÈÉÌÒÙàèéìòù0-9 .,'‘’ʼ´`°\/&-]*$/;
+export const POSTAL_NAME_PATTERN = /^[\p{L}0-9 .,'‘’ʼ´`°\/&-]*$/u;
 const INVALID_ENCODING_PATTERN = /[�ÃÂ]/;
 
 export function hasOnlyAllowedPostalCharacters(value: string | null | undefined): boolean {
@@ -37,7 +37,8 @@ export function hasInvalidEncodingCharacters(value: unknown): boolean {
 export function CheckRecipient(
   recipient: Recipients,
   comuni: ComuniXLS[], // lista dei comuni da controllare
-  verificaFileName: boolean = true
+  verificaFileName: boolean = true,
+  genericPostalCodeExclusions: GenericPostalCodeExclusion[] = []
 ): checkRecipient {
   let ctrl: checkRecipient = {
     recipient,
@@ -126,7 +127,8 @@ export function CheckRecipient(
   // CONTROLLO CAP-COMUNE-PROVINCIA
   if (recipient.state.toLowerCase() === 'italia') {
     if (comuni.length > 0) {
-      const crtCcp = verificaCapComuneProvincia(comuni, cap, recipient.city, recipient.province);
+      const crtCcp = verificaCapComuneProvincia(
+        comuni, cap, recipient.city, recipient.province, genericPostalCodeExclusions);
       if (!crtCcp.valido) {
         ctrl.valido = false;
         ctrl.errore = crtCcp.errore + ' - destinatario';
@@ -241,7 +243,8 @@ function verificaCapComuneProvincia(
   comuni: ComuniXLS[],
   cap: string,
   city: string,
-  province: string
+  province: string,
+  genericPostalCodeExclusions: GenericPostalCodeExclusion[]
 ): Crt {
   const ctrl: Crt = {
     errore: '',
@@ -253,15 +256,29 @@ function verificaCapComuneProvincia(
   const normalizedCap = cap.trim();
   const normalizedCity = normalizeLocationValue(city);
   const normalizedProvince = normalizeLocationValue(province);
+  const municipalityRows = comuni.filter(comune =>
+    normalizeLocationValue(comune.comune) === normalizedCity
+    && normalizeLocationValue(comune.sigla) === normalizedProvince
+  );
+  const isObsoleteGenericCap = genericPostalCodeExclusions.some(value =>
+    value.zipCode.trim() === normalizedCap
+    && normalizeLocationValue(value.municipality) === normalizedCity
+    && normalizeLocationValue(value.province) === normalizedProvince
+  );
+
+  if (isObsoleteGenericCap) {
+    return {
+      valido: false,
+      errore: `Il CAP ${normalizedCap} è un codice postale generico non utilizzabile per ${city.trim()}. Indicare il CAP di zona corretto.`
+    };
+  }
 
   // CAP, comune e provincia devono appartenere alla stessa riga del dataset.
   // In precedenza i tre valori venivano cercati separatamente nell'intero
   // elenco, quindi combinazioni incrociate (es. CAP di Roma e comune Milano)
   // potevano risultare valide.
-  const hasMatchingCombination = comuni.some(comune =>
+  const hasMatchingCombination = municipalityRows.some(comune =>
     comune.cap.trim() === normalizedCap
-    && normalizeLocationValue(comune.comune) === normalizedCity
-    && normalizeLocationValue(comune.sigla) === normalizedProvince
   );
 
   if (!hasMatchingCombination) {
